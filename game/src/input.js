@@ -16,7 +16,7 @@ const InputSystem = {
       this.anyKeyPressed = true;
       for (const player of ['p1', 'p2']) {
         const binds = CONTROLS[player];
-        for (const action of ['jump', 'light', 'heavy', 'special']) {
+        for (const action of ['jump', 'light', 'heavy', 'special', 'extra']) {
           if (e.code === binds[action]) this.buffers[player][action] = this.frame;
         }
       }

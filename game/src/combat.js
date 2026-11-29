@@ -67,6 +67,17 @@ const Combat = {
     }
   },
 
+  // Frost Step trail: cold blue motes that linger where Sera dashed through.
+  spawnFrostTrail(x, y, color) {
+    for (let i = 0; i < 3; i++) {
+      this.particles.push({
+        kind: 'dust', x: x + (Math.random() - 0.5) * 24, y: y + (Math.random() - 0.5) * 60,
+        vx: (Math.random() - 0.5) * 0.6, vy: -Math.random() * 0.4,
+        life: 22, maxLife: 22, color: color || '#7df9ff', size: 2 + Math.random() * 3,
+      });
+    }
+  },
+
   addPopup(x, y, text, color) {
     this.popups.push({ x, y, text, color, life: 40, maxLife: 40 });
   },

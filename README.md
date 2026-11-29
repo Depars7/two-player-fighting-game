@@ -8,8 +8,8 @@ An original two-player fighting game for the make.fun bounty "Make the best two-
 
 ## How it plays
 
-- **Two fighters, one keyboard, one screen.** P1: `A`/`D` move, `W` jump, `S` block, `F` light, `G` heavy, `H` special (Ember Wave projectile). P2: arrow keys move/jump/block, `,` light, `.` heavy, `/` special (Frost Shard projectile). Click or `Enter` to start, `R` for a rematch, `M` to mute.
-- **Three moves each, with distinct reach and recovery:** a fast short light punch (6 dmg), a slow long heavy strike (12 dmg), and a lunging special that launches a travelling wave (14 dmg, blockable, cooldown).
+- **Two fighters, one keyboard, one screen.** P1: `A`/`D` move, `W` jump, `S` block, `F` light, `G` heavy, `H` special (Ember Wave projectile), `J` uppercut (Ember Uppercut launcher). P2: arrow keys move/jump/block, `,` light, `.` heavy, `/` special (Frost Shard projectile), `M` dash (Frost Step). Click or `Enter` to start, `R` for a rematch, `N` to mute.
+- **Four moves each, with distinct reach and recovery — and the two fighters do not mirror each other:** a fast short light punch (6 dmg), a slow long heavy strike (12 dmg), and a lunging special that launches a travelling wave (14 dmg, blockable, cooldown). On top of that, each fighter has a signature move no other fighter has: **Bram's Ember Uppercut** (10 dmg, launches the enemy into the air for a juggle, long recovery if it whiffs) and **Sera's Frost Step** (a fast dash that passes through the opponent and cannot be hit while dashing — a cross-up, not an attack).
 - **Feel:** hit-stop freezes the fight for a few frames on every landed blow, trauma-based screen shake, hit sparks at the contact point, damage numbers, knockback, and a trailing white damage bar on each health bar.
 - **Inputs that come out when you mean them:** discrete presses are buffered for 0.15 s, so an attack pressed during recovery still fires.
 - **A block that reads:** holding block shows a bright shield arc; blocked hits chip 1 damage and show a `BLOCK` popup instead of a health chunk.

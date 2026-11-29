@@ -21,6 +21,8 @@ class Fighter {
     this.attack = null;             // { name, move } while attacking
     this.attackHasHit = false;
     this.specialCooldown = 0;
+    this.extraCooldown = 0;         // cooldown of the fighter's signature move
+    this.dashFrames = 0;            // frames spent in the current dash
     this.onGround = true;
     this.blocking = false;
     this.walkBob = 0;
@@ -32,7 +34,7 @@ class Fighter {
   get topY() { return this.y - this.height; }
   get isAttacking() { return this.state === 'attack'; }
   get isBlocking() { return this.state === 'block'; }
-  get isBusy() { return ['attack', 'hitstun', 'blockstun', 'ko'].includes(this.state); }
+  get isBusy() { return ['attack', 'hitstun', 'blockstun', 'ko', 'dash'].includes(this.state); }
 
   // --- state changes ----------------------------------------------------
   setState(state) {
@@ -54,8 +56,27 @@ class Fighter {
     return true;
   }
 
+  // The fighter's signature move (Bram: Ember Uppercut, Sera: Frost Step).
+  // An uppercut is an attack; a dash is a movement state of its own.
+  startExtra() {
+    const extra = this.def.extraMove.id;
+    if (extra === 'dash') return this.startDash();
+    return this.startAttack(extra);
+  }
+
+  startDash() {
+    if (this.extraCooldown > 0) return false;
+    this.extraCooldown = MOVES.dash.cooldownFrames;
+    this.dashFrames = 0;
+    this.setState('dash');
+    AudioEngine.playDash();
+    return true;
+  }
+
   takeHit(move, tier, fromX, attackerDef) {
     if (this.state === 'ko') return 'none';
+    // A dashing fighter cannot be hit at all — the attack whiffs through her.
+    if (this.state === 'dash') return 'none';
     // A block only counts when the attacker is in front of the defender.
     const attackerInFront = (fromX - this.x) * this.facing > 0;
     if (this.isBlocking && attackerInFront) {
@@ -73,6 +94,12 @@ class Fighter {
     this.setState('hitstun');
     this.vx = move.knockback * Math.sign(this.x - fromX);
     this.vy = tier === 'heavy' ? -2.5 : 0;
+    // A launcher (Bram's Ember Uppercut) throws the victim into the air with a
+    // long stun, so a follow-up can be read — the juggle starter of this game.
+    if (move.launcher) {
+      this.vy = move.launchVy;
+      this.stunFrames = move.launchStun;
+    }
     if (this.vy !== 0) this.onGround = false;
     AudioEngine.playHit(tier);
     return 'hit';
@@ -90,6 +117,7 @@ class Fighter {
     this.stateFrame++;
     if (this.flashFrames > 0) this.flashFrames--;
     if (this.specialCooldown > 0) this.specialCooldown--;
+    if (this.extraCooldown > 0) this.extraCooldown--;
     // Trailing damage bar eases toward real health (game-ui-ux: HUD shows change).
     if (this.displayHealth > this.health) this.displayHealth = Math.max(this.health, this.displayHealth - 0.6);
 
@@ -103,6 +131,7 @@ class Fighter {
         if (InputSystem.consumeBuffered(this.player, 'light')) { this.startAttack('light'); break; }
         if (InputSystem.consumeBuffered(this.player, 'heavy')) { this.startAttack('heavy'); break; }
         if (InputSystem.consumeBuffered(this.player, 'special')) { this.startAttack('special'); break; }
+        if (InputSystem.consumeBuffered(this.player, 'extra')) { this.startExtra(); break; }
         if (InputSystem.consumeBuffered(this.player, 'jump') && this.onGround) {
           this.vy = CONFIG.jumpVelocity; this.onGround = false; this.setState('jump');
           AudioEngine.playJump(); break;
@@ -116,7 +145,22 @@ class Fighter {
       case 'jump': {
         this.vx = axis * this.def.speed * 0.9;
         if (InputSystem.consumeBuffered(this.player, 'light')) { this.startAttack('light'); break; }
+        if (InputSystem.consumeBuffered(this.player, 'extra')) { this.startExtra(); break; }
         if (this.onGround) this.setState('idle');
+        break;
+      }
+      case 'dash': {
+        // Frost Step: a fast forward burst that cannot be hit and passes through
+        // the opponent. Frost trail marks the path (drawn by Combat).
+        const move = MOVES.dash;
+        this.dashFrames++;
+        if (this.dashFrames <= move.startup + move.active) {
+          this.vx = this.facing * move.dashSpeed;
+          if (this.dashFrames % 2 === 0) Combat.spawnFrostTrail(this.x, this.y - this.height * 0.5, this.def.specialColor);
+        } else {
+          this.vx = 0;
+        }
+        if (this.dashFrames >= move.startup + move.active + move.recovery) this.setState('idle');
         break;
       }
       case 'block': {
@@ -158,7 +202,9 @@ class Fighter {
     this.x = Math.max(40 + halfW, Math.min(CONFIG.canvasWidth - 40 - halfW, this.x));
     // Face the opponent, always.
     this.facing = opponent.x >= this.x ? 1 : -1;
-    // Soft push-apart so the two bodies never overlap.
+    // Soft push-apart so the two bodies never overlap — except while a fighter
+    // is dashing: the Frost Step passes THROUGH the opponent (the cross-up).
+    if (this.state === 'dash' || opponent.state === 'dash') return;
     const overlap = (this.width / 2 + opponent.width / 2) - Math.abs(this.x - opponent.x);
     if (overlap > 0 && this.y === opponent.y) {
       const push = overlap / 2 * Math.sign(this.x - opponent.x || 1);
@@ -173,6 +219,18 @@ class Fighter {
     const { name, move } = this.attack;
     if (this.stateFrame < move.startup || this.stateFrame >= move.startup + move.active) return null;
     const reach = move.range;
+    // A launcher (Ember Uppercut) reaches UP to catch a jumping opponent:
+    // its hitbox starts above the fighter's head instead of at chest height.
+    if (move.launcher) {
+      return {
+        x: this.facing === 1 ? this.x + this.width / 2 - 6 : this.x - this.width / 2 - reach + 6,
+        y: this.y - this.height - 30,
+        w: reach,
+        h: this.height + 12,
+        tier: name,
+        move,
+      };
+    }
     return {
       x: this.facing === 1 ? this.x + this.width / 2 - 6 : this.x - this.width / 2 - reach + 6,
       y: this.y - this.height + 18,

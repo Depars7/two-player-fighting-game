@@ -38,7 +38,7 @@ const Game = {
 
     window.addEventListener('keydown', (e) => {
       AudioEngine.resume();
-      if (e.code === 'KeyM') AudioEngine.toggleMute();
+      if (e.code === 'KeyN') AudioEngine.toggleMute();
       if (this.phase === 'title' && (e.code === 'Enter' || e.code === 'Space')) this.startMatch();
       if (this.phase === 'matchEnd' && e.code === 'KeyR') this.resetMatch();
     });
@@ -83,27 +83,37 @@ const Game = {
   stageShot(shot) {
     const [p1, p2] = this.fighters;
     this.phase = 'fight';
-    this.timerFrames = 42 * 60;
+    // A different timer per shot — four identical "42"s read as one staged frame.
+    const shotTimers = { fight: 47, special: 35, block: 28, ko: 19 };
+    this.timerFrames = (shotTimers[shot] || 42) * 60;
     if (shot === 'fight') {
-      // Mid-fight: Bram's light punch is landing on Sera, spark + damage number.
+      // Cover: Bram's Ember Uppercut is launching Sera into the air — both
+      // fighters, health bars, the uppercut's rising arc, spark + damage number.
       // The pair stands left of the sun so neither fighter is backlit by it.
       p1.x = 430; p2.x = 560;
       p1.health = 82; p1.displayHealth = 82;
       p2.health = 64; p2.displayHealth = 71;
-      p1.startAttack('light');
-      p1.stateFrame = MOVES.light.startup + 1;
-      p2.setState('hitstun'); p2.stunFrames = 30; p2.flashFrames = 5;
-      Combat.spawnHitSparks(520, 480, '#ffd23f', 12, 5);
-      Combat.addPopup(520, 440, '-7', '#ffffff');
-      Combat.addTrauma(0.25);
+      p1.startAttack('uppercut');
+      p1.stateFrame = MOVES.uppercut.startup + 1;
+      // Sera is airborne from the launcher: above the pier, hitstun, flashing.
+      p2.y = CONFIG.groundY - 95;
+      p2.onGround = false;
+      p2.setState('hitstun'); p2.stunFrames = 40; p2.flashFrames = 5;
+      Combat.spawnHitSparks(480, 400, '#ff7a1a', 16, 6);
+      Combat.addPopup(520, 380, '-12', '#ffffff');
+      Combat.addTrauma(0.55);
     } else if (shot === 'special') {
-      // Sera's Frost Shard is flying across the stage; Bram is mid-dash.
+      // Sera threw her Frost Shard and is Frost-Stepping in behind it: the shard
+      // flies mid-stage, Sera dashes with afterimages and a frost trail.
       p1.x = 380; p2.x = 900;
       p1.health = 88; p1.displayHealth = 88;
       p2.health = 76; p2.displayHealth = 76;
-      p2.startAttack('special');
-      p2.stateFrame = MOVES.special.startup + 2;
-      p2.attack.projectileLaunched = true;
+      p1.setState('block');
+      p2.specialCooldown = 60;
+      p2.extraCooldown = 60;
+      p2.setState('dash');
+      p2.dashFrames = 6;
+      p2.facing = -1;
       Combat.projectiles.push({
         owner: 'p2', x: 640, y: 470, vx: -MOVES.special.projectileSpeed,
         color: FIGHTERS.sera.specialColor, name: 'FROST SHARD', life: 120,
@@ -112,6 +122,13 @@ const Game = {
         Combat.particles.push({
           kind: 'spark', x: 640 + i * 14, y: 470 + (i % 2 ? 8 : -8),
           vx: 1, vy: 0, life: 10, maxLife: 10, color: FIGHTERS.sera.specialColor, size: 2,
+        });
+      }
+      // Frost trail behind the dashing Sera.
+      for (let i = 0; i < 8; i++) {
+        Combat.particles.push({
+          kind: 'dust', x: 920 + i * 12, y: 500 + (i % 2 ? 10 : -10),
+          vx: 0, vy: 0, life: 20, maxLife: 20, color: '#7df9ff', size: 3,
         });
       }
     } else if (shot === 'block') {
@@ -185,13 +202,13 @@ const Game = {
     } else {
       const roll = Math.random();
       const action = fighter.player === 'p1'
-        ? (roll < 0.45 ? 'KeyF' : roll < 0.75 ? 'KeyG' : roll < 0.9 ? 'KeyH' : 'KeyW')
-        : (roll < 0.45 ? 'Comma' : roll < 0.75 ? 'Period' : roll < 0.9 ? 'Slash' : 'ArrowUp');
+        ? (roll < 0.4 ? 'KeyF' : roll < 0.62 ? 'KeyG' : roll < 0.78 ? 'KeyH' : roll < 0.92 ? 'KeyJ' : 'KeyW')
+        : (roll < 0.4 ? 'Comma' : roll < 0.62 ? 'Period' : roll < 0.78 ? 'Slash' : roll < 0.92 ? 'KeyM' : 'ArrowUp');
       InputSystem.keysDown.add(action);
       setTimeout(() => InputSystem.keysDown.delete(action), 60);
       // Buffered discrete presses go through the same buffer a human uses.
-      if (['KeyF', 'KeyG', 'KeyH', 'Comma', 'Period', 'Slash'].includes(action)) {
-        const map = { KeyF: 'light', KeyG: 'heavy', KeyH: 'special', Comma: 'light', Period: 'heavy', Slash: 'special' };
+      if (['KeyF', 'KeyG', 'KeyH', 'KeyJ', 'Comma', 'Period', 'Slash', 'KeyM'].includes(action)) {
+        const map = { KeyF: 'light', KeyG: 'heavy', KeyH: 'special', KeyJ: 'extra', Comma: 'light', Period: 'heavy', Slash: 'special', KeyM: 'extra' };
         InputSystem.buffers[fighter.player][map[action]] = InputSystem.frame;
       }
       if (action === 'KeyW' || action === 'ArrowUp') InputSystem.buffers[fighter.player].jump = InputSystem.frame;

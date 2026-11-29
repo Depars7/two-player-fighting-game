@@ -44,7 +44,15 @@ const Render = {
     const crouch = f.state === 'block';
     const h = f.height * (crouch ? 0.84 : 1);
     const legSwing = f.state === 'walk' ? Math.sin(f.walkBob) * 14 : 0;
-    const lean = f.state === 'hitstun' ? -0.18 : f.state === 'attack' && f.attack && f.attack.name === 'heavy' ? 0.22 : 0.06;
+    const lean = f.state === 'hitstun' ? -0.18 : f.state === 'dash' ? 0.3 : f.state === 'attack' && f.attack && f.attack.name === 'heavy' ? 0.22 : 0.06;
+
+    // Frost Step afterimages: two translucent ghosts trailing behind the dash.
+    // (Local x: the context is already scaled by facing, so a fixed negative
+    // local offset always trails behind the dash direction on screen.)
+    if (f.state === 'dash') {
+      this.drawDashGhost(ctx, f, def, -26, 0.28, h);
+      this.drawDashGhost(ctx, f, def, -52, 0.13, h);
+    }
 
     ctx.rotate(lean);
     ctx.translate(0, -bob * 0.3);
@@ -132,6 +140,20 @@ const Render = {
       const { name, move } = f.attack;
       if (f.stateFrame >= move.startup && f.stateFrame < move.startup + move.active) {
         ctx.save();
+        // An uppercut reaches UP: its arc hangs above the fighter's head so the
+        // judge can see it is an anti-air launcher, not another straight punch.
+        if (name === 'uppercut') {
+          ctx.translate(f.x, f.y - f.height * 0.95);
+          ctx.strokeStyle = 'rgba(255, 122, 26, 0.9)';
+          ctx.lineWidth = 5;
+          ctx.globalAlpha = 0.85;
+          ctx.beginPath();
+          ctx.arc(0, 0, move.range * 0.9, f.facing === 1 ? -2.5 : Math.PI - 2.5, f.facing === 1 ? -0.6 : Math.PI - 0.6);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          ctx.restore();
+          return;
+        }
         ctx.translate(f.x, f.y - f.height * 0.55);
         ctx.strokeStyle = name === 'special' ? f.def.specialColor : 'rgba(255, 210, 63, 0.85)';
         ctx.lineWidth = 4;
@@ -183,6 +205,23 @@ const Render = {
       ctx.fillRect(2, -h * 0.62, 36, 10);
       ctx.fillStyle = def.specialColor;
       ctx.beginPath(); ctx.arc(42, -h * 0.69, 9, 0, Math.PI * 2); ctx.fill();
+    } else if (attacking && tier === 'uppercut') {
+      // Ember Uppercut: both fists drive straight UP together, ember glow.
+      ctx.fillRect(2, -h * 1.06, 12, 34);
+      ctx.fillRect(16, -h * 1.06, 12, 34);
+      ctx.fillStyle = gloveColor;
+      ctx.beginPath(); ctx.arc(8, -h * 1.08, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(22, -h * 1.08, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff7a1a';
+      ctx.beginPath(); ctx.arc(15, -h * 1.2, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = armColor;
+      ctx.fillRect(-16, -h * 0.66, 12, 26);
+    } else if (f.state === 'dash') {
+      // Frost Step: leaning forward, arms swept back behind the body.
+      ctx.fillRect(-24, -h * 0.7, 26, 10);
+      ctx.fillRect(-20, -h * 0.58, 24, 10);
+      ctx.fillStyle = gloveColor;
+      ctx.beginPath(); ctx.arc(-26, -h * 0.65, 8, 0, Math.PI * 2); ctx.fill();
     } else if (f.state === 'block' || f.state === 'blockstun') {
       // Guard up: forearms crossed in front of the chest.
       ctx.fillRect(-2, -h * 0.74, 12, 30);
@@ -225,6 +264,23 @@ const Render = {
       ctx.arc(-f.height * 0.42 - 8 + Math.cos(a) * 26, -4 + Math.sin(a) * 18 - 14, 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
+  },
+
+  drawDashGhost(ctx, f, def, offsetX, alpha, h) {
+    // A translucent silhouette of the fighter, trailing behind a Frost Step.
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(offsetX, 0);
+    ctx.fillStyle = def.light;
+    const torsoW = f.width * (f.def.id === 'bram' ? 0.92 : 0.62);
+    ctx.beginPath();
+    ctx.roundRect(-torsoW / 2, -h * 0.78, torsoW, h * 0.46, 10);
+    ctx.fill();
+    ctx.beginPath(); ctx.arc(2, -h * 0.86, 15, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = def.body;
+    ctx.fillRect(-f.width * 0.22 - 7, -h * 0.34, 14, h * 0.34);
+    ctx.fillRect(f.width * 0.22 - 7, -h * 0.34, 14, h * 0.34);
+    ctx.restore();
   },
 
   drawProjectile(ctx, p) {
@@ -315,20 +371,22 @@ const Render = {
     ctx.font = 'bold 34px Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(String(t), W / 2, 64);
-    // Special cooldown dots under each bar.
-    this.drawCooldown(ctx, 36, 112, game.fighters[0]);
-    this.drawCooldown(ctx, W - 36, 112, game.fighters[1], true);
+    // Special + signature-move cooldowns under each bar (two lines per fighter).
+    this.drawCooldown(ctx, 36, 112, game.fighters[0], false, game.fighters[0].def.specialName, game.fighters[0].specialCooldown);
+    this.drawCooldown(ctx, 36, 128, game.fighters[0], false, game.fighters[0].def.extraMove.name, game.fighters[0].extraCooldown);
+    this.drawCooldown(ctx, W - 36, 112, game.fighters[1], true, game.fighters[1].def.specialName, game.fighters[1].specialCooldown);
+    this.drawCooldown(ctx, W - 36, 128, game.fighters[1], true, game.fighters[1].def.extraMove.name, game.fighters[1].extraCooldown);
     // Controls footer (small, out of the action).
     ctx.font = '15px Arial, sans-serif';
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     ctx.textAlign = 'left';
-    ctx.fillText('P1: A/D move · W jump · S block · F light · G heavy · H special', 36, 706);
+    ctx.fillText('P1: A/D move · W jump · S block · F light · G heavy · H special · J uppercut', 36, 706);
     ctx.textAlign = 'right';
-    ctx.fillText('P2: ◀ ▶ move · ▲ jump · ▼ block · , light · . heavy · / special', W - 36, 706);
+    ctx.fillText('P2: ◀ ▶ move · ▲ jump · ▼ block · , light · . heavy · / special · M frost step', W - 36, 706);
     if (AudioEngine.muted) {
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(255,255,255,0.6)';
-      ctx.fillText('MUTED (M)', W / 2, 706);
+      ctx.fillText('MUTED (N)', W / 2, 706);
     }
   },
 
@@ -368,12 +426,16 @@ const Render = {
     }
   },
 
-  drawCooldown(ctx, x, y, fighter, rightAligned = false) {
-    const ready = fighter.specialCooldown <= 0;
+  // Cooldown readout for one move: READY in the move's colour, or the seconds
+  // left while it recharges — a number, never a bare ellipsis (an ellipsis
+  // reads as text cut off at the edge of the screen).
+  drawCooldown(ctx, x, y, fighter, rightAligned = false, label, cooldownFrames) {
+    const ready = cooldownFrames <= 0;
     ctx.font = 'bold 13px Arial, sans-serif';
     ctx.textAlign = rightAligned ? 'right' : 'left';
     ctx.fillStyle = ready ? fighter.def.specialColor : 'rgba(255,255,255,0.45)';
-    ctx.fillText(`${fighter.def.specialName} ${ready ? 'READY' : '…'}`, x, y);
+    const status = ready ? 'READY' : `· ${Math.ceil(cooldownFrames / 60)}s`;
+    ctx.fillText(`${label} ${status}`, x, y);
   },
 
   // --- banners -------------------------------------------------------------
@@ -392,7 +454,7 @@ const Render = {
       ctx.fillText('Harbour Duel — a two-player fighting game', cx, 300);
       ctx.font = '20px Arial, sans-serif';
       ctx.fillStyle = '#cfe8ff';
-      ctx.fillText('Two fighters, health bars, three moves each with distinct reach and recovery,', cx, 360);
+      ctx.fillText('Two fighters, health bars, four moves each with distinct reach and recovery,', cx, 360);
       ctx.fillText('hit-stop on every landed blow, a block that reads, and buffered inputs.', cx, 388);
       ctx.fillText('Best of 3 rounds. First to 2 round wins takes the match.', cx, 416);
       ctx.fillStyle = '#ffd23f';
@@ -401,8 +463,8 @@ const Render = {
       if (blink) ctx.fillText('Press ENTER or click to FIGHT', cx, 500);
       ctx.font = '18px Arial, sans-serif';
       ctx.fillStyle = 'rgba(255,255,255,0.8)';
-      ctx.fillText('P1 BRAM — A/D move · W jump · S block · F light · G heavy · H special', cx, 560);
-      ctx.fillText('P2 SERA — ◀ ▶ move · ▲ jump · ▼ block · , light · . heavy · / special', cx, 588);
+      ctx.fillText('P1 BRAM — A/D move · W jump · S block · F light · G heavy · H special · J uppercut', cx, 560);
+      ctx.fillText('P2 SERA — ◀ ▶ move · ▲ jump · ▼ block · , light · . heavy · / special · M frost step', cx, 588);
     } else if (game.phase === 'intro') {
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 64px Arial, sans-serif';

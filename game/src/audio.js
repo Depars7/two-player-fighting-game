@@ -1,6 +1,6 @@
 // audio.js — all sound is synthesized in code with WebAudio (audio-design:
 // one small SFX bus, varied hits, music ducks under the KO boom). No audio files,
-// no network. Starts on the first user gesture; M toggles mute.
+// no network. Starts on the first user gesture; N toggles mute.
 
 const AudioEngine = {
   ctx: null,
@@ -80,6 +80,7 @@ const AudioEngine = {
   },
   playBlock() { this.tone(1250, 900, 0.07, 'square', 0.22); this.tone(1900, 1500, 0.05, 'square', 0.12); },
   playJump() { this.noise(0.14, 1400, 0.18); },
+  playDash() { this.noise(0.18, 3200, 0.3); this.tone(700, 1800, 0.14, 'sine', 0.1); },
   playSpecial() { this.tone(300, 900, 0.22, 'sawtooth', 0.16); this.noise(0.25, 2400, 0.3); },
   playRoundBell() { this.tone(660, 660, 0.35, 'triangle', 0.4); this.tone(990, 990, 0.5, 'triangle', 0.35, 0.12); },
   playKO() {
